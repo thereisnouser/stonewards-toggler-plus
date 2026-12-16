@@ -70,7 +70,7 @@ powershell -ExecutionPolicy Bypass -File .\package-thunderstore.ps1 `
   -ProfileDir $profileDir
 ```
 
-The packager validates the manifest, plugin and assembly versions, the icon dimensions, and required ZIP entries. It creates `dist/TogglerPlus-0.2.2.zip` but does not upload it.
+The packager validates the manifest, plugin and assembly versions, the icon dimensions, and required ZIP entries. It creates `dist/TogglerPlus-0.2.3.zip` but does not upload it.
 
 ## 🔗 Links
 

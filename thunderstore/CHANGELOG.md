@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3
+
+- Adapt shop rebuild hooks to the concrete menu implementations in Stonewards 0.4.5.
+- Hook the new ToggleAvailability method for per-class ring and tome overrides.
+- Exclude character archetype cards from ring and tome processing.
+
 ## 0.2.2
 
 - Rewrite GitHub and Thunderstore READMEs to follow the shared thereisnouser Stonewards description standard.

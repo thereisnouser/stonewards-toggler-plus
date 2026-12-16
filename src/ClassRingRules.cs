@@ -135,7 +135,7 @@ namespace StonewardsTogglerPlus
                 }
             }
 
-            Patch(harmony, AccessTools.Method(nativeButtonType, "OnToggleClick", new[] { typeof(ClickEvent) }),
+            Patch(harmony, AccessTools.Method(nativeButtonType, "ToggleAvailability", Type.EmptyTypes),
                 nameof(BeforeToggleClick), prefix: true);
             Patch(harmony, _refreshToggle, nameof(AfterRefreshToggle), prefix: false);
 

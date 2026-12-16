@@ -78,12 +78,43 @@ namespace StonewardsTogglerPlus
 
             _harmony = new Harmony(PluginGuid);
             Patch("InitUI", nameof(AfterMenuBuilt), null);
-            Patch("RebuildShopButtons", nameof(AfterMenuBuilt), null);
+            PatchShopRebuilds();
             Patch("Show", nameof(AfterShow), new[] { typeof(bool) });
 
             ClassRingRules.Initialize(this, _harmony, _buttonType, _buttonUnlockable, _getTogglerLevel);
 
             Logger.LogInfo("Toggler Plus initialized. Per-class ring/tome overrides are enabled.");
+        }
+
+        private void PatchShopRebuilds()
+        {
+            // In 0.4.5 the base rebuild is abstract. Patch only concrete overrides.
+            var postfix = new HarmonyMethod(AccessTools.Method(typeof(TogglerPlusPlugin), nameof(AfterMenuBuilt)));
+            int patched = 0;
+            Type[] types;
+            try { types = _menuType.Assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException ex) { types = ex.Types; }
+            foreach (var type in types)
+            {
+                if (type == null || !_menuType.IsAssignableFrom(type)) continue;
+                var method = type.GetMethod("RebuildShopButtons",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
+                    null, Type.EmptyTypes, null);
+                if (method == null || method.IsAbstract || method.GetMethodBody() == null) continue;
+                if (method.GetBaseDefinition().DeclaringType != _menuType) continue;
+                try
+                {
+                    _harmony.Patch(method, postfix: postfix);
+                    Logger.LogInfo("Patched " + type.FullName + ".RebuildShopButtons");
+                    patched++;
+                }
+                catch (Exception ex)
+                {
+                    WarnOnce("rebuild:" + type.FullName, "Could not patch rebuild: " + ex);
+                }
+            }
+            if (patched == 0)
+                WarnOnce("rebuild:none", "No concrete shop rebuild patched; InitUI/Show hooks remain active.");
         }
 
         private void Patch(string methodName, string postfixName, Type[] arguments)
@@ -94,7 +125,7 @@ namespace StonewardsTogglerPlus
                     ? AccessTools.Method(_menuType, methodName)
                     : AccessTools.Method(_menuType, methodName, arguments);
 
-                if (method == null)
+                if (method == null || method.IsAbstract || method.GetMethodBody() == null)
                 {
                     WarnOnce("patch:" + methodName, "Method not found: UnlockableMenu." + methodName);
                     return;
@@ -148,8 +179,9 @@ namespace StonewardsTogglerPlus
                     if (!_buttonType.IsInstanceOfType(element) || element.parent == null)
                         continue;
 
-                    var attachedUpgrade = _buttonUnlockable.GetValue(element);
-                    var id = ReadString(attachedUpgrade, "ID");
+                    var attachedUpgrade = _buttonUnlockable.GetValue(element) as RogueLikeUpgradeSO;
+                    if (attachedUpgrade == null) continue; // Archetypes are not ring/tome cards.
+                    var id = attachedUpgrade.ID;
                     if (!string.IsNullOrEmpty(id))
                         alreadyPresent.Add(id);
 
@@ -164,15 +196,15 @@ namespace StonewardsTogglerPlus
 
                     // Handle game versions that already show defaults but hide their
                     // native toggle. This also avoids adding a duplicate card.
-                    if (attachedUpgrade != null &&
-                        ReadString(attachedUpgrade, "UpgradeCategory") != null &&
+                    if ((attachedUpgrade.UpgradeCategory == UpgradeCategory.LEVELUP ||
+                         attachedUpgrade.UpgradeCategory == UpgradeCategory.PICKUP) &&
                         !ReadBool(attachedUpgrade, "Unlockable", true) &&
                         !ReadBool(attachedUpgrade, "HiddenUpgrade", false))
                         RefreshAddedToggle(element);
 
                     // UpgradeCategory is LEVELUP/PICKUP. IUnlockable.Category
                     // is a different enum and cannot identify the ring/tome tab.
-                    var category = ReadString(attachedUpgrade, "UpgradeCategory");
+                    var category = attachedUpgrade.UpgradeCategory.ToString();
                     if ((category == "LEVELUP" || category == "PICKUP") &&
                         !categoryParents.ContainsKey(category))
                         categoryParents.Add(category, element.parent);
@@ -221,7 +253,7 @@ namespace StonewardsTogglerPlus
                     continue;
 
                 // Construct the *actual* game's own card and clone the game's UXML.
-                // Its OnToggleClick invokes UpgradeManager.ToggleUpgradeAvailability,
+                // Its ToggleAvailability invokes UpgradeManager.ToggleUpgradeAvailability,
                 // using ShopData's normal persistent blacklist.
                 var card = Activator.CreateInstance(_buttonType, true) as VisualElement;
                 if (card == null)
